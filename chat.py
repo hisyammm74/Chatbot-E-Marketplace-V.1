@@ -86,24 +86,34 @@ else:
 bot_name = "Sam"
 
 
+# Context untuk menyimpan produk terakhir yang dibahas
+last_discussed_product = None
+
+
 def extract_product_name(msg):
     """Ekstrak nama produk dari pesan user"""
-    
-    stopwords = ['harga', 'berapa', 'cek', 'lihat', 'ada', 'produk', 'barang', 
-                 'yang', 'ini', 'itu', 'dari', 'untuk', 'dengan', 'tersedia',
+    # Kata-kata yang harus dihapus (bukan bagian dari nama produk)
+    stopwords = ['harga', 'berapa', 'cek', 'lihat', 'ada', 'barang', 
+                 'yang', 'ini', 'itu', 'dari', 'untuk', 'dengan',
                  'dong', 'ya', 'sih', 'nih', 'deh', 'nya', 'di', 'ke', 'dan',
-                 'mau', 'cari', 'aku', 'saya', 'lagi', 'nyari', 'pengen', 'ingin',
-                 'aja', 'saja', 'gimana', 'bagaimana', 'tersisa', 'stok']
+                 'aku', 'saya', 'lagi', 'nyari', 'pengen', 'ingin',
+                 'aja', 'saja', 'gimana', 'bagaimana', 'stok',
+                 'kamu', 'jualan', 'jual', 'beli', 'mau', 'cari', 'produk',
+                 'tersedia', 'tinggal', 'tersisa', 'masih', 'apa']
     
-    
+    # Jangan hapus kata 'warna' dan 'ukuran' dulu, akan dihapus terpisah
     words = msg.lower().split()
     
-   
+    # Hapus kata 'warna', 'ukuran', 'size' dan variannya
     color_size_words = ['warna', 'colour', 'color', 'ukuran', 'size', 'varian', 'pilihan']
     
     product_keywords = []
     for w in words:
-        if w not in stopwords and w not in color_size_words and len(w) > 2:
+        # Skip stopwords dan color/size words
+        if w in stopwords or w in color_size_words:
+            continue
+        # Ambil kata yang panjangnya > 2 karakter
+        if len(w) > 2:
             product_keywords.append(w)
     
     return ' '.join(product_keywords)
@@ -206,13 +216,47 @@ def is_asking_size(msg):
 
 def handle_color_query(msg):
     """Handler khusus untuk pertanyaan tentang warna produk"""
-    product_name = extract_product_name(msg)
+    global last_discussed_product
+    
+    # Cek apakah ini pertanyaan follow-up (menggunakan kata 'yang', 'ada', dll tanpa nama produk)
+    msg_lower = msg.lower()
+    is_followup = any(word in msg_lower for word in ['yang warna', 'warna merah', 'warna hijau', 'warna biru', 
+                                                       'warna hitam', 'warna putih', 'ada warna']) and \
+                  not any(word in msg_lower for word in ['sepatu', 'tas', 'baju', 'celana', 'kaos', 'kemeja'])
+    
+    # Jika follow-up dan ada context sebelumnya
+    if is_followup and last_discussed_product:
+        product_name = last_discussed_product
+    else:
+        product_name = extract_product_name(msg)
     
     if product_name and len(product_name) > 2:
-        # Cari produk dulu
+        # Cari produk
         results = product_db.search_product(product_name)
+        
         if results:
-            # Ambil warna dari hasil pencarian
+            # Cek apakah user menanyakan warna spesifik
+            specific_color = extract_color(msg)
+            
+            if specific_color:
+                # Filter produk dengan warna spesifik
+                color_matches = [p for p in results if specific_color.lower() in p.get('colour', '').lower()]
+                
+                if color_matches:
+                    return f"""✅ {color_matches[0]['item_name']} warna {color_matches[0]['colour']} tersedia!
+
+💰 Harga: Rp {color_matches[0]['price']:,.0f}
+🏪 Toko: {color_matches[0]['shop_name']}"""
+                else:
+                    # Tampilkan warna yang tersedia
+                    available_colors = set(p.get('colour', '') for p in results if p.get('colour'))
+                    if available_colors:
+                        colors_str = ', '.join(sorted(available_colors))
+                        return f"❌ Maaf, warna {specific_color} tidak tersedia.\n\n🎨 Warna tersedia: {colors_str}"
+                    else:
+                        return f"❌ Maaf, warna {specific_color} tidak tersedia."
+            
+            # Jika tidak spesifik warna, tampilkan semua warna
             colors = set()
             products_by_color = {}
             
@@ -229,30 +273,25 @@ def handle_color_query(msg):
                 for color in sorted(colors):
                     prods = products_by_color[color]
                     if len(prods) == 1:
-                        color_info.append(f"• {color} - Rp {prods[0]['price']:,.0f} ({prods[0]['shop_name']})")
+                        color_info.append(f"• {color} - Rp {prods[0]['price']:,.0f}")
                     else:
-                        color_info.append(f"• {color} - {len(prods)} produk tersedia")
+                        color_info.append(f"• {color} - {len(prods)} varian")
                 
                 color_list = "\n".join(color_info)
                 
-                return f"""🎨 Pilihan warna untuk "{product_name}":
+                # Simpan context
+                last_discussed_product = product_name
+                product_found = results[0]['item_name']
+                
+                return f"""🎨 {product_found}:
 
-{color_list}
-
-💡 Mau lihat detail produk warna tertentu? Sebutkan warnanya!
-Contoh: "sepatu sneakers warna hitam" """
+{color_list}"""
             else:
-                return f"Maaf, informasi warna untuk produk '{product_name}' tidak tersedia saat ini."
+                return f"Maaf, informasi warna untuk {product_name} tidak tersedia."
         else:
-            return f"❌ Maaf, produk '{product_name}' tidak ditemukan. \n\nCoba dengan kata kunci lain atau ketik 'produk' untuk lihat katalog."
+            return f"❌ Produk '{product_name}' tidak ditemukan."
     
-    return """Silakan sebutkan nama produk yang ingin Anda cek warnanya.
-
-💡 Contoh:
-• "warna sepatu sneakers ada apa saja"
-• "tas ransel ada warna apa"
-• "ada warna biru ga untuk produk X"
-• "cari baju warna merah" """
+    return "Silakan sebutkan nama produk yang ingin Anda cek warnanya."
 
 
 def handle_size_query(msg):
@@ -262,25 +301,16 @@ def handle_size_query(msg):
     if product_name and len(product_name) > 2:
         results = product_db.search_product(product_name)
         if results:
-            return f"""📏 Untuk info ukuran/size produk "{product_name}":
+            return f"""📏 {results[0]['item_name']}:
 
-🛍️ Produk yang tersedia:
-{product_db.format_product_list(results, limit=5)}
+🛍️ {len(results)} varian tersedia
 
-💡 Untuk info detail ukuran (size chart), silakan:
-1. Hubungi seller/toko langsung
-2. Atau tanyakan ke CS kami:
-   📱 WA: 0812-3456-7890
-   📧 Email: cs@tokoonline.com"""
+💡 Untuk info ukuran detail, hubungi:
+📱 WA: 0812-3456-7890"""
         else:
-            return f"❌ Maaf, produk '{product_name}' tidak ditemukan."
+            return f"❌ Produk '{product_name}' tidak ditemukan."
     
-    return """Silakan sebutkan nama produk yang ingin Anda cek ukurannya.
-
-💡 Contoh:
-• "ukuran sepatu ini apa aja"
-• "ada size M?"
-• "ukuran 40 ada ga" """
+    return "Silakan sebutkan nama produk yang ingin Anda cek ukurannya."
 
 
 def handle_product_query(msg, tag):
@@ -311,6 +341,9 @@ def handle_product_query(msg, tag):
     
     # Handle CEK PRODUK / CARI PRODUK
     if tag == "cek_produk":
+        # Simpan context
+        global last_discussed_product
+        
         # Cek apakah ada nama toko spesifik
         shop_name = extract_shop_name(msg)
         if shop_name:
@@ -337,22 +370,17 @@ def handle_product_query(msg, tag):
         if product_name and len(product_name) > 2:
             results = product_db.search_product(product_name)
             if results:
+                last_discussed_product = product_name  # Simpan context
                 return "🔍 Hasil pencarian:\n\n" + product_db.format_product_list(results)
         
         # Tampilkan kategori yang tersedia
         categories = product_db.get_all_categories()
         cat_list = "\n".join([f"• {cat}" for cat in categories[:10]])
         
-        return f"""📦 Kami memiliki berbagai kategori produk:
+        return f"""📦 Kategori produk kami:
 
 {cat_list}
-{'... dan lainnya' if len(categories) > 10 else ''}
-
-💡 Tips pencarian:
-• Sebutkan kategori: "cari sepatu"
-• Sebutkan warna: "cari baju merah"
-• Sebutkan toko: "produk dari toko X"
-• Atau ketik 'kategori' untuk lihat semua kategori"""
+{'... dan lainnya' if len(categories) > 10 else ''}"""
     
     # Handle CEK HARGA
     elif tag == "cek_harga":
@@ -361,43 +389,32 @@ def handle_product_query(msg, tag):
         if price_range:
             products = product_db.get_products_by_price_range(price_range[0], price_range[1])
             if products:
-                return f"💰 Produk dengan harga Rp {price_range[0]:,.0f} - Rp {price_range[1]:,.0f}:\n\n" + product_db.format_product_list(products)
+                return f"💰 Produk Rp {price_range[0]:,.0f} - Rp {price_range[1]:,.0f}:\n\n" + product_db.format_product_list(products)
             else:
-                return f"Maaf, tidak ada produk dengan harga Rp {price_range[0]:,.0f} - Rp {price_range[1]:,.0f}. Coba range harga lain?"
+                return f"❌ Tidak ada produk dengan harga Rp {price_range[0]:,.0f} - Rp {price_range[1]:,.0f}"
         
         # Cari produk spesifik
         product_name = extract_product_name(msg)
         if product_name and len(product_name) > 2:
             product = product_db.get_product_by_name(product_name)
             if product:
-                return f"""💰 Harga {product['item_name']}: Rp {product['price']:,.0f}
+                return f"""💰 {product['item_name']}: Rp {product['price']:,.0f}
 📝 {product['description']}
-🎨 Warna: {product['colour']}
-🏪 Toko: {product['shop_name']}
-
-Mau order sekarang? 🛒"""
+🏪 {product['shop_name']}"""
             else:
                 results = product_db.search_product(product_name)
                 if results:
-                    return "Produk yang mungkin Anda maksud:\n\n" + product_db.format_product_list(results)
+                    return product_db.format_product_list(results)
         
-        return """Silakan sebutkan nama produk yang ingin Anda cek harganya.
-
-💡 Contoh:
-• "harga sepatu sneakers"
-• "berapa harga sepatu nike"
-• "produk di bawah 100 ribu"
-• "harga antara 50 ribu sampai 200 ribu" """
+        return "Silakan sebutkan nama produk yang ingin Anda cek harganya."
     
     # Handle CEK KATEGORI
     elif tag == "cek_kategori":
         categories = product_db.get_all_categories()
         cat_list = "\n".join([f"{i+1}. {cat}" for i, cat in enumerate(categories)])
-        return f"""📦 Kategori produk kami ({len(categories)} kategori):
+        return f"""📦 Kategori produk ({len(categories)}):
 
-{cat_list}
-
-Mau lihat produk dari kategori mana? Tinggal sebutkan nama kategorinya! 😊"""
+{cat_list}"""
     
     # Handle CEK WARNA (dipanggil jika dari tag detection)
     elif tag == "cek_warna":
@@ -407,54 +424,46 @@ Mau lihat produk dari kategori mana? Tinggal sebutkan nama kategorinya! 😊"""
     elif tag == "cek_ukuran":
         return handle_size_query(msg)
     
-    # Handle CEK STOK
+    # Handle CEK STOK (sebenarnya cek ketersediaan produk di database)
     elif tag == "stok":
         product_name = extract_product_name(msg)
         if product_name and len(product_name) > 2:
-            product = product_db.get_product_by_name(product_name)
-            if product:
-                return f"""✅ {product['item_name']} tersedia!
+            results = product_db.search_product(product_name)
+            if results:
+                # Jika hanya 1 produk, tampilkan detail
+                if len(results) == 1:
+                    product = results[0]
+                    return f"""✅ {product['item_name']} tersedia!
 
-📝 Deskripsi: {product['description']}
-💰 Harga: Rp {product['price']:,.0f}
-🎨 Warna: {product['colour']}
-🏪 Toko: {product['shop_name']}
-
-Mau order sekarang? 🛒"""
-            else:
-                results = product_db.search_product(product_name)
-                if results:
-                    return "Produk yang mungkin Anda maksud:\n\n" + product_db.format_product_list(results)
+💰 Rp {product['price']:,.0f}
+🎨 {product['colour']}
+🏪 {product['shop_name']}"""
+                # Jika banyak, tampilkan list
                 else:
-                    return f"❌ Maaf, produk '{product_name}' tidak ditemukan atau stok habis. \n\nCoba cari dengan kata kunci lain atau ketik 'produk' untuk lihat katalog kami."
-        return "Silakan sebutkan nama produk yang ingin Anda cek stoknya."
+                    return f"✅ {len(results)} varian tersedia:\n\n" + product_db.format_product_list(results)
+            else:
+                return f"❌ {product_name} tidak tersedia."
+        return "Silakan sebutkan nama produk yang ingin Anda cek."
     
     # Handle TOKO
     elif tag == "toko":
         shops = product_db.get_all_shops()
         shop_list = "\n".join([f"{i+1}. {shop}" for i, shop in enumerate(shops[:15])])
         
-        return f"""🏪 Toko/Seller di platform kami ({len(shops)} toko):
+        return f"""🏪 Toko/Seller ({len(shops)}):
 
 {shop_list}
-{'... dan lainnya' if len(shops) > 15 else ''}
-
-Mau lihat produk dari toko mana? Sebutkan nama tokonya! 😊"""
+{'... dan lainnya' if len(shops) > 15 else ''}"""
     
     # Handle REKOMENDASI
     elif tag == "rekomendasi":
-        # Ambil produk random atau best seller (simulasi)
         all_products = product_db.df.to_dict('records')
-        
-        # Ambil 5 produk random sebagai rekomendasi
         import random
         recommended = random.sample(all_products, min(5, len(all_products)))
         
-        return f"""⭐ Rekomendasi Produk untuk Anda:
+        return f"""⭐ Rekomendasi Produk:
 
-{product_db.format_product_list(recommended)}
-
-💡 Produk ini dipilih berdasarkan popularitas dan rating tinggi!"""
+{product_db.format_product_list(recommended)}"""
     
     # Handle DESKRIPSI PRODUK
     elif tag == "deskripsi_produk":
@@ -463,32 +472,22 @@ Mau lihat produk dari toko mana? Sebutkan nama tokonya! 😊"""
         if product_name and len(product_name) > 2:
             product = product_db.get_product_by_name(product_name)
             if product:
-                return f"""📦 Detail Produk: {product['item_name']}
+                return f"""📦 {product['item_name']}
 
-📝 Deskripsi: {product['description']}
-💰 Harga: Rp {product['price']:,.0f}
-🎨 Warna: {product['colour']}
-🏪 Toko: {product['shop_name']}
-📋 Kategori: {product['category']}
-
-Tertarik untuk order? 🛒"""
+📝 {product['description']}
+💰 Rp {product['price']:,.0f}
+🎨 {product['colour']}
+🏪 {product['shop_name']}"""
             else:
                 results = product_db.search_product(product_name)
                 if results:
-                    return "Produk yang mungkin Anda maksud:\n\n" + product_db.format_product_list(results)
+                    return product_db.format_product_list(results)
         
         return "Silakan sebutkan nama produk yang ingin Anda ketahui detailnya."
     
     # Handle BANDINGKAN PRODUK
     elif tag == "bandingkan_produk":
-        return """Untuk membandingkan produk, silakan sebutkan 2 produk yang ingin dibandingkan.
-
-💡 Contoh:
-• "bandingkan sepatu nike dengan adidas"
-• "lebih bagus mana laptop asus atau lenovo"
-• "beda tas ransel X dengan Y"
-
-Atau hubungi CS kami untuk konsultasi lebih lanjut! 📞"""
+        return "Silakan sebutkan 2 produk yang ingin dibandingkan."
     
     return None
 
@@ -536,18 +535,15 @@ def get_response(msg):
                 return "🔍 Mungkin Anda mencari produk ini?\n\n" + product_db.format_product_list(results, limit=3) + "\n\n💡 Atau ketik 'produk' untuk lihat katalog lengkap."
     
     # Ultimate fallback
-    return """Maaf, saya kurang paham maksud Anda. 😅
+    return """Maaf, saya kurang paham.
 
-💡 Saya bisa membantu Anda dengan:
-• 🔍 Cari produk (ketik: "cari laptop" atau "produk elektronik")
-• 💰 Cek harga (ketik: "harga sepatu" atau "produk di bawah 100rb")
-• 📦 Lihat kategori (ketik: "kategori")
-• 🎨 Cek warna (ketik: "ada warna apa saja")
-• 💳 Info pembayaran (ketik: "cara bayar")
-• 🚚 Info pengiriman (ketik: "ongkir")
-• 📞 Kontak CS (ketik: "kontak")
-
-Silakan coba lagi dengan pertanyaan yang lebih spesifik! 😊"""
+Saya bisa membantu:
+• Cari produk
+• Cek harga
+• Lihat kategori
+• Info pembayaran
+• Info pengiriman
+• Kontak CS"""
 
 
 if __name__ == "__main__":

@@ -1,0 +1,34 @@
+HASIL EVALUASI MODEL CHATBOT
+======================================================================
+
+Accuracy: 0.9935
+Macro F1-Score: 0.9899
+Weighted F1-Score: 0.9936
+
+Classification Report:
+                   precision    recall  f1-score   support
+
+bandingkan_produk       1.00      1.00      1.00        12
+       cara_order       1.00      1.00      1.00        21
+        cek_harga       1.00      1.00      1.00        32
+     cek_kategori       1.00      1.00      1.00        17
+       cek_produk       1.00      1.00      1.00        68
+       cek_ukuran       1.00      1.00      1.00        21
+        cek_warna       1.00      1.00      1.00        23
+ deskripsi_produk       1.00      1.00      1.00        17
+          goodbye       1.00      0.83      0.91        18
+         greeting       1.00      1.00      1.00        23
+         komplain       1.00      1.00      1.00        26
+           kontak       1.00      1.00      1.00        20
+metode_pembayaran       1.00      1.00      1.00        25
+       pengiriman       1.00      1.00      1.00        25
+            promo       1.00      1.00      1.00        22
+      rekomendasi       1.00      1.00      1.00        19
+ status_transaksi       1.00      1.00      1.00        23
+             stok       1.00      1.00      1.00        25
+           thanks       0.80      1.00      0.89        12
+             toko       1.00      1.00      1.00        15
+
+         accuracy                           0.99       464
+        macro avg       0.99      0.99      0.99       464
+     weighted avg       0.99      0.99      0.99       464
